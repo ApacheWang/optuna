@@ -46,6 +46,21 @@ def suggest(
     return suggestion
 
 
+def test_multi_objective_sample_with_integer_objective_values() -> None:
+    study = optuna.create_study(
+        directions=["minimize", "maximize"], sampler=TPESampler(n_startup_trials=0, seed=0)
+    )
+    dist = optuna.distributions.FloatDistribution(0.0, 1.0)
+    for value in (0, 1):
+        study.add_trial(
+            optuna.create_trial(
+                values=(value, value), params={"x": value}, distributions={"x": dist}
+            )
+        )
+
+    assert 0.0 <= study.ask().suggest_float("x", 0.0, 1.0) <= 1.0
+
+
 def test_multi_objective_sample_independent_seed_fix() -> None:
     study = optuna.create_study(directions=["minimize", "maximize"])
     dist = optuna.distributions.FloatDistribution(1.0, 100.0)
@@ -307,14 +322,15 @@ def test_multi_objective_sample_independent_ignored_states() -> None:
 
 @pytest.mark.parametrize("direction0", ["minimize", "maximize"])
 @pytest.mark.parametrize("direction1", ["minimize", "maximize"])
+@pytest.mark.parametrize("value_type", [int, float])
 def test_split_complete_trials_multi_objective(
     direction0: Literal["minimize", "maximize"],
     direction1: Literal["minimize", "maximize"],
+    value_type: type[int] | type[float],
 ) -> None:
     study = optuna.create_study(directions=(direction0, direction1))
 
-    for values in ([-2.0, -1.0], [3.0, 3.0], [0.0, 1.0], [-1.0, 0.0]):
-        value0, value1 = values
+    for value0, value1 in ((-2, -1), (3, 3), (0, 1), (-1, 0)):
         if direction0 == "maximize":
             value0 = -value0
         if direction1 == "maximize":
@@ -322,7 +338,7 @@ def test_split_complete_trials_multi_objective(
         study.add_trial(
             optuna.create_trial(
                 state=optuna.trial.TrialState.COMPLETE,
-                values=(value0, value1),
+                values=(value_type(value0), value_type(value1)),
                 params={"x": 0},
                 distributions={"x": optuna.distributions.FloatDistribution(-1.0, 1.0)},
             )
